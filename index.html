@@ -50,6 +50,8 @@ button,select,input{font:inherit;color:inherit}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:left}
 th{font-size:.74rem;color:var(--muted);font-weight:600;white-space:normal;min-width:4.5em;vertical-align:bottom;line-height:1.2}
+.tag{display:block;font-size:.74rem;color:var(--muted);white-space:nowrap}
+.gele td{color:var(--muted)}
 .abs{display:block;font-size:.74rem;color:var(--bad);font-weight:600;white-space:nowrap}
 tr:last-child td{border-bottom:0}
 .n{text-align:right}.b{font-weight:700}
@@ -112,6 +114,16 @@ select{padding:8px 10px;border:1px solid var(--line);border-radius:10px;backgrou
     </table></div>
   </section>
 
+  <section>
+    <h2>Échanges</h2>
+    <p class="foot" style="margin:0 0 10px">Le joueur qui sort garde les points de ses matchs joués avant la date de l'échange. Celui qui entre part de zéro à cette date.</p>
+    <div class="tw"><table>
+      <thead><tr><th>Date</th><th>Pooler</th><th>Sort</th><th>Entre</th></tr></thead>
+      <tbody id="echanges"></tbody>
+    </table></div>
+    <p class="foot" id="sans-echange" hidden>Aucun échange pour l'instant.</p>
+  </section>
+
   <details>
     <summary>Règles de pointage (modifiables)</summary>
     <div class="rules" id="rules"></div>
@@ -119,7 +131,7 @@ select{padding:8px 10px;border:1px solid var(--line);border-radius:10px;backgrou
     <button class="btn ghost" id="reset" type="button">Revenir aux règles par défaut</button>
   </details>
 
-  <p class="foot">Statistiques : LNH (api.nhle.com), saison régulière. Mise à jour automatique toutes les 10 minutes.</p>
+  <p class="foot">Statistiques : LNH (api.nhle.com), saison régulière. Stats LNH mises à jour automatiquement chaque matin.</p>
 </div>
 
 <script>
@@ -141,25 +153,46 @@ window.POOL = {"roster":[{"pooler":"Karlos","cat":"F","nom":"Leon Draisaitl","fe
   const el = (tag, txt, cls) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; if (cls) e.className = cls; return e; };
   const age = (iso) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso)) / 60000)); return m < 1 ? 'à l’instant' : m < 60 ? 'il y a ' + m + ' min' : 'il y a ' + Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
   let verif = null;
+  const moisCourt = ['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
   const heure = (iso) => { const d = new Date(iso), auj = new Date(); const h = d.toLocaleTimeString('fr-CA', {hour:'numeric', minute:'2-digit'}); return d.toDateString() === auj.toDateString() ? h : d.toLocaleDateString('fr-CA', {day:'numeric', month:'short'}) + ', ' + h; };
   const fmtDate = (iso) => new Date(iso).toLocaleString('fr-CA', {dateStyle:'long', timeStyle:'short'});
+
+  function stats(p) {
+    const s = snap || {skaters:{}, goalies:{}, teams:{}};
+    const id = String(p.id);
+    const vide = p.cat === 'G' ? [0,0,0,0,0,0,0] : [0,0,0];
+    const cour = (p.cat === 'G' ? s.goalies[id] : s.skaters[id]) || vide;
+    const base = p.cle && s.bases ? s.bases[p.cle] : null;
+    if (p.jusqu) return base || cour;
+    if (p.depuis) return base ? cour.map((v, i) => v - (base[i] || 0)) : vide;
+    return cour;
+  }
+  function lignes() {
+    const out = roster.map((p) => Object.assign({}, p));
+    ((snap && snap.echanges) || []).forEach((e) => {
+      const old = out.find((p) => p.pooler === e.pooler && p.id === e.sort.id && !p.jusqu);
+      if (old) { old.jusqu = e.date; old.cle = e.sort.id + '@' + e.date; old.par = e.entre.nom; }
+      out.push({pooler: e.pooler, cat: e.cat, id: e.entre.id, nom: e.entre.nom, feuille: 0, depuis: e.date, cle: e.entre.id + '@' + e.date, pour: e.sort.nom});
+    });
+    return out;
+  }
+  const jourCourt = (iso) => { const [y, m, d] = iso.split('-').map(Number); return d + (d === 1 ? 'er' : '') + ' ' + moisCourt[m - 1]; };
 
   function score(p) {
     const s = snap || {skaters:{}, goalies:{}, teams:{}};
     const id = String(p.id);
     if (p.cat === 'F' || p.cat === 'D') {
-      const r = s.skaters[id] || [0,0,0];
+      const r = stats(p);
       return {gp:r[0], b:r[1], a:r[2], pts: rules.but*r[1] + rules.passe*r[2]};
     }
     if (p.cat === 'G') {
-      const r = s.goalies[id] || [0,0,0,0,0,0,0];
+      const r = stats(p);
       return {gp:r[0], v:r[1], dp:r[3], bl:r[4], b:r[5], a:r[6], pts: rules.victoire*r[1] + rules.defProl*r[3] + rules.blanchissage*r[4] + rules.but*r[5] + rules.passe*r[6]};
     }
     const r = s.teams[id] || [0,0,0,0,0];
     return {gp:r[0], v:r[1], dp:r[3], pts:r[4]};
   }
 
-  const moisCourt = ['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.','oct.','nov.','déc.'];
   function absence(p) {
     const a = snap && snap.absences && snap.absences[String(p.id)];
     if (!a) return null;
@@ -172,13 +205,15 @@ window.POOL = {"roster":[{"pooler":"Karlos","cat":"F","nom":"Leon Draisaitl","fe
   function nomCell(r, cls) {
     const td = el('td', null, cls);
     td.append(el('span', r.nom));
-    const ab = absence(r);
+    if (r.jusqu) td.append(el('span', 'Remplacé le ' + jourCourt(r.jusqu) + ' par ' + r.par + ' · points gelés', 'tag'));
+    else if (r.depuis) td.append(el('span', 'Depuis le ' + jourCourt(r.depuis) + ' (remplace ' + r.pour + ')', 'tag'));
+    const ab = r.jusqu ? null : absence(r);
     if (ab) td.append(el('span', ab, 'abs'));
     return td;
   }
 
   function render() {
-    const rows = roster.map((p) => Object.assign({}, p, score(p)));
+    const rows = lignes().map((p) => Object.assign({}, p, score(p)));
     const tot = POOLERS.map((name) => {
       const mine = rows.filter((r) => r.pooler === name);
       const o = {name, total:0, feuille:0};
@@ -241,7 +276,7 @@ window.POOL = {"roster":[{"pooler":"Karlos","cat":"F","nom":"Leon Draisaitl","fe
     const who = $('who').value || tot[0].name;
     const rb = $('roster'); rb.replaceChildren();
     CATS.forEach(([c, lab]) => {
-      const list = rows.filter((r) => r.pooler === who && r.cat === c).sort((a, b) => b.pts - a.pts);
+      const list = rows.filter((r) => r.pooler === who && r.cat === c && !r.jusqu).sort((a, b) => b.pts - a.pts);
       const h = el('tr', null, 'cat'); const td = el('td', lab); td.colSpan = 9; h.append(td); rb.append(h);
       list.forEach((r) => {
         const tr = el('tr');
@@ -253,6 +288,29 @@ window.POOL = {"roster":[{"pooler":"Karlos","cat":"F","nom":"Leon Draisaitl","fe
           el('td', String(r.pts), 'n b'), el('td', (d >= 0 ? '+' : '') + d, 'n dlt'));
         rb.append(tr);
       });
+    });
+    const partis = rows.filter((r) => r.pooler === who && r.jusqu);
+    if (partis.length) {
+      const h = el('tr', null, 'cat'); const td = el('td', 'Échangés (points gelés, comptés dans le total)'); td.colSpan = 9; h.append(td); rb.append(h);
+      partis.forEach((r) => {
+        const tr = el('tr', null, 'gele'); const d = r.pts - r.feuille;
+        tr.append(nomCell(r), el('td', String(r.gp), 'n'), el('td', String(r.b ?? 0), 'n'), el('td', String(r.a ?? 0), 'n'),
+          el('td', '', 'n'), el('td', '', 'n'), el('td', '', 'n'), el('td', String(r.pts), 'n b'), el('td', (d >= 0 ? '+' : '') + d, 'n dlt'));
+        rb.append(tr);
+      });
+    }
+
+    const eb = $('echanges'); eb.replaceChildren();
+    const liste = ((snap && snap.echanges) || []).slice().reverse();
+    $('sans-echange').hidden = liste.length > 0;
+    liste.forEach((e) => {
+      const sortant = rows.find((r) => r.jusqu === e.date && r.id === e.sort.id && r.pooler === e.pooler);
+      const entrant = rows.find((r) => r.depuis === e.date && r.id === e.entre.id && r.pooler === e.pooler);
+      const tr = el('tr');
+      tr.append(el('td', jourCourt(e.date) + ', ' + e.heure.replace(':', ' h ')), el('td', e.pooler, 'b'),
+        el('td', e.sort.nom + (sortant ? ' (' + sortant.pts + ' pts gardés)' : '')),
+        el('td', e.entre.nom + ' (' + e.entre.equipe + ')' + (entrant ? ' · ' + entrant.pts + ' pts depuis' : '')));
+      eb.append(tr);
     });
   }
 
@@ -285,7 +343,7 @@ window.POOL = {"roster":[{"pooler":"Karlos","cat":"F","nom":"Leon Draisaitl","fe
       snap = await r.json();
       verif = {at: new Date().toISOString(), par: manuel ? 'bouton' : 'automatique'};
       render();
-      if (manuel) message(avant && avant === snap.fetched_at ? 'Vérifié : rien de nouveau depuis ' + heure(snap.fetched_at) + '. La LNH est vérifiée toutes les 10 minutes.' : 'Nouvelles stats chargées (' + heure(snap.fetched_at) + ').', 'ok');
+      if (manuel) message(avant && avant === snap.fetched_at ? 'Vérifié : rien de nouveau depuis ' + heure(snap.fetched_at) + '. Les stats LNH sont mises à jour chaque matin.' : 'Nouvelles stats chargées (' + heure(snap.fetched_at) + ').', 'ok');
     } catch (e) {
       message('Impossible de charger les stats (' + e.message + '). Vérifie ta connexion.', 'err');
     } finally { b.disabled = false; b.classList.remove('busy'); }

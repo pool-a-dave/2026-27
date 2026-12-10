@@ -46,6 +46,7 @@ def absences():
     html = open(os.path.join(ici, "index.html"), encoding="utf-8").read()
     pool = json.loads(re.search(r"window\.POOL = (.*?);\s*/\*FIN_DONNEES", html, re.S).group(1))
     ids = [p["id"] for p in pool["roster"] if p["cat"] in ("F", "D", "G")]
+    ids += [e["entre"]["id"] for e in snap.get("echanges", [])]
     web = "https://api-web.nhle.com/v1/"
     with ThreadPoolExecutor(8) as ex:
         fiches = dict(zip(ids, ex.map(lambda i: get(web + "player/{}/landing".format(i)), ids)))
@@ -68,6 +69,37 @@ def absences():
         manques = sum(1 for d in fini[t] if dernier is None or d > dernier)
         out[str(i)] = [dernier, manques, t]
     return out
+
+# Echanges : stats de chaque joueur echange arretees a la veille de la date de l'echange.
+# Le joueur qui sort garde ces points; celui qui entre part de zero a cette date.
+def bases():
+    chemin_e = os.path.join(ici, "echanges.json")
+    if not os.path.exists(chemin_e):
+        return [], {}
+    echanges = json.load(open(chemin_e, encoding="utf-8"))
+    chemin_b = os.path.join(ici, "bases.json")
+    cache = json.load(open(chemin_b, encoding="utf-8")) if os.path.exists(chemin_b) else {}
+    for e in echanges:
+        veille = (datetime.date.fromisoformat(e["date"]) - datetime.timedelta(days=1)).isoformat()
+        genre = "goalie" if e["cat"] == "G" else "skater"
+        for pid in (e["sort"]["id"], e["entre"]["id"]):
+            cle = "{}@{}".format(pid, e["date"])
+            if cle in cache:
+                continue
+            url = ("https://api.nhle.com/stats/rest/en/{}/summary?limit=5&cayenneExp=seasonId={}%20and%20gameTypeId=2"
+                   "%20and%20gameDate%3C%3D%22{}%22%20and%20playerId={}").format(genre, s, veille, pid)
+            d = get(url)["data"]
+            if genre == "skater":
+                cache[cle] = [d[0]["gamesPlayed"], d[0]["goals"], d[0]["assists"]] if d else [0, 0, 0]
+            else:
+                p = d[0] if d else {}
+                cache[cle] = [p.get("gamesPlayed", 0), p.get("wins", 0), p.get("losses", 0), p.get("otLosses") or 0,
+                              p.get("shutouts", 0), p.get("goals", 0), p.get("assists", 0)]
+    with open(chemin_b, "w", encoding="utf-8") as f:
+        json.dump(cache, f, indent=1, sort_keys=True)
+    return echanges, cache
+
+snap["echanges"], snap["bases"] = bases()
 
 try:
     snap["absences"] = absences()

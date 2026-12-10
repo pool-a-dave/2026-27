@@ -1,0 +1,62 @@
+[
+  {
+    "date": "2026-12-10",
+    "heure": "14:00",
+    "pooler": "Karlos",
+    "cat": "F",
+    "sort": {
+      "id": 8477939,
+      "nom": "William Nylander"
+    },
+    "entre": {
+      "id": 8483445,
+      "nom": "Cutter Gauthier",
+      "equipe": "ANA"
+    }
+  },
+  {
+    "date": "2026-12-10",
+    "heure": "14:00",
+    "pooler": "Max",
+    "cat": "D",
+    "sort": {
+      "id": 8480865,
+      "nom": "Noah Dobson"
+    },
+    "entre": {
+      "id": 8484873,
+      "nom": "Cole Hutson",
+      "equipe": "WSH"
+    }
+  },
+  {
+    "date": "2026-12-10",
+    "heure": "14:00",
+    "pooler": "Yo",
+    "cat": "F",
+    "sort": {
+      "id": 8484144,
+      "nom": "Connor Bedard"
+    },
+    "entre": {
+      "id": 8474564,
+      "nom": "Steven Stamkos",
+      "equipe": "NSH"
+    }
+  },
+  {
+    "date": "2026-12-10",
+    "heure": "14:00",
+    "pooler": "Dave",
+    "cat": "F",
+    "sort": {
+      "id": 8479337,
+      "nom": "Alex DeBrincat"
+    },
+    "entre": {
+      "id": 8484762,
+      "nom": "Beckett Sennecke",
+      "equipe": "ANA"
+    }
+  }
+]
