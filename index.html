@@ -64,12 +64,41 @@ summary{cursor:pointer;font-weight:600}
 .rules input{width:64px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);text-align:right}
 select{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
 .foot{font-size:.8rem;color:var(--muted)}
+
+/* Patinoire */
+.rink{position:relative;overflow:hidden;border-radius:18px;padding:22px 18px 18px;background:linear-gradient(180deg,#fbfdff 0%,#eef5fb 100%);border:1px solid #d6e3ef;color:#14202b}
+.rink::before{content:"";position:absolute;inset:0;pointer-events:none;background:
+  linear-gradient(90deg,transparent calc(50% - 2px),rgba(200,40,40,.22) calc(50% - 2px),rgba(200,40,40,.22) calc(50% + 2px),transparent calc(50% + 2px)),
+  linear-gradient(90deg,transparent calc(22% - 3px),rgba(30,90,170,.16) calc(22% - 3px),rgba(30,90,170,.16) calc(22% + 3px),transparent calc(22% + 3px)),
+  linear-gradient(90deg,transparent calc(78% - 3px),rgba(30,90,170,.16) calc(78% - 3px),rgba(30,90,170,.16) calc(78% + 3px),transparent calc(78% + 3px))}
+.rink::after{content:"";position:absolute;width:150px;height:150px;left:calc(50% - 75px);top:calc(50% - 75px);border:3px solid rgba(30,90,170,.14);border-radius:50%;pointer-events:none}
+.rink > *{position:relative;z-index:1}
+.rink .lede,.rink .stamp{color:#4a5a68}.rink .lede b{color:#14202b}
+.rink .msg{background:#fff;color:#14202b}
+@media (prefers-color-scheme:dark){.rink{background:linear-gradient(180deg,#1b2733 0%,#141d26 100%);border-color:#2b3a48;color:#e8eef4}.rink .lede,.rink .stamp{color:#9fb0bf}.rink .lede b{color:#fff}.rink .msg{background:#1f1f1c;color:#ecebe6}.rondelle{filter:drop-shadow(0 0 1px #8fa3b5)}}
+.titre{display:flex;align-items:center;gap:12px}
+.rondelle{width:38px;height:38px;flex:none}
+@media (prefers-reduced-motion:no-preference){.rondelle{animation:glisse 1.2s cubic-bezier(.2,.8,.2,1) both}
+ @keyframes glisse{from{transform:translateX(-70px) rotate(-200deg);opacity:0}to{transform:none;opacity:1}}
+ .card{transition:transform .15s ease}.card:active{transform:scale(.98)}
+ .card.lead{animation:lueur 3s ease-in-out infinite}
+ @keyframes lueur{0%,100%{box-shadow:0 0 0 1px var(--or) inset,0 0 0 0 rgba(212,160,23,0)}50%{box-shadow:0 0 0 1px var(--or) inset,0 0 18px 2px rgba(212,160,23,.28)}}}
+:root{--or:#d4a017;--argent:#9aa3ab;--bronze:#b87333}
+.card.lead{border-color:var(--or);box-shadow:0 0 0 1px var(--or) inset;background:linear-gradient(160deg,rgba(212,160,23,.10),transparent 55%),var(--panel)}
+.medal{font-size:1.5rem;line-height:1}
+.rk{display:flex;align-items:center;justify-content:space-between}
+h2 .ico{margin-right:6px}
+.rang{display:inline-flex;align-items:center;justify-content:center;min-width:1.6em;height:1.6em;border-radius:50%;background:var(--line);font-size:.75rem;font-weight:700;margin-right:8px;color:var(--fg)}
+.rang.r1{background:var(--or);color:#fff}.rang.r2{background:var(--argent);color:#fff}.rang.r3{background:var(--bronze);color:#fff}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header>
-    <h1>Pool de hockey 2026-27</h1>
+  <header class="rink">
+    <div class="titre">
+      <svg class="rondelle" viewBox="0 0 40 40" aria-hidden="true"><ellipse cx="20" cy="25" rx="17" ry="7" fill="#0d1116"/><rect x="3" y="15" width="34" height="10" fill="#0d1116"/><ellipse cx="20" cy="15" rx="17" ry="7" fill="#2a323b"/><ellipse cx="20" cy="15" rx="11" ry="4" fill="none" stroke="#46515c" stroke-width="1.2"/></svg>
+      <h1>Pool de hockey 2026-27</h1>
+    </div>
     <p class="lede" id="lede"></p>
     <div class="bar">
       <button class="btn" id="refresh"><span class="spin"></span><span>Actualiser les données</span></button>
@@ -79,18 +108,18 @@ select{padding:8px 10px;border:1px solid var(--line);border-radius:10px;backgrou
   </header>
 
   <section>
-    <h2>Classement</h2>
+    <h2><span class="ico" aria-hidden="true">🏆</span>Classement</h2>
     <div class="cards" id="cards"></div>
   </section>
 
   <section>
-    <h2>D'où viennent les points</h2>
+    <h2><span class="ico" aria-hidden="true">📊</span>D'où viennent les points</h2>
     <div class="legend"><span><i style="background:var(--c0)"></i>Attaquants</span><span><i style="background:var(--c1)"></i>Défenseurs</span><span><i style="background:var(--c2)"></i>Gardiens</span><span><i style="background:var(--c3)"></i>Équipes</span></div>
     <div class="stack" id="stack"></div>
   </section>
 
   <section>
-    <h2>Tableau des points</h2>
+    <h2><span class="ico" aria-hidden="true">📋</span>Tableau des points</h2>
     <div class="tw"><table>
       <thead><tr><th>Rang</th><th>Pooler</th><th class="n">Attaquants</th><th class="n">Défenseurs</th><th class="n">Gardiens</th><th class="n">Équipes</th><th class="n">Total</th><th class="n">Gain depuis le 1<sup>er</sup> nov.</th></tr></thead>
       <tbody id="standings"></tbody>
@@ -98,7 +127,7 @@ select{padding:8px 10px;border:1px solid var(--line);border-radius:10px;backgrou
   </section>
 
   <section>
-    <h2>Les 10 meilleurs du pool</h2>
+    <h2><span class="ico" aria-hidden="true">🏒</span>Les 10 meilleurs du pool</h2>
     <div class="tw"><table>
       <thead><tr><th>Joueur</th><th>Pooler</th><th>Position</th><th class="n">Matchs joués</th><th class="n">Buts</th><th class="n">Passes</th><th class="n">Points</th></tr></thead>
       <tbody id="top"></tbody>
@@ -106,7 +135,7 @@ select{padding:8px 10px;border:1px solid var(--line);border-radius:10px;backgrou
   </section>
 
   <section>
-    <h2>Alignements</h2>
+    <h2><span class="ico" aria-hidden="true">👥</span>Alignements</h2>
     <div class="bar" style="margin:0 0 10px"><select id="who" aria-label="Pooler"></select></div>
     <div class="tw"><table>
       <thead><tr><th>Joueur</th><th class="n">Matchs joués</th><th class="n">Buts</th><th class="n">Passes</th><th class="n">Victoires</th><th class="n">Défaites en prolongation</th><th class="n">Blanchissages</th><th class="n">Points</th><th class="n">Gain depuis le 1<sup>er</sup> nov.</th></tr></thead>
@@ -115,7 +144,7 @@ select{padding:8px 10px;border:1px solid var(--line);border-radius:10px;backgrou
   </section>
 
   <section>
-    <h2>Échanges</h2>
+    <h2><span class="ico" aria-hidden="true">🔄</span>Échanges</h2>
     <p class="foot" style="margin:0 0 10px">Le joueur qui sort garde les points de ses matchs joués avant la date de l'échange. Celui qui entre part de zéro à cette date.</p>
     <div class="tw"><table>
       <thead><tr><th>Date</th><th>Pooler</th><th>Sort</th><th>Entre</th></tr></thead>
@@ -212,6 +241,16 @@ window.POOL = {"roster":[{"pooler":"Karlos","cat":"F","nom":"Leon Draisaitl","fe
     return td;
   }
 
+  let compte = false;
+  function compter() {
+    if (compte || !snap || !window.matchMedia('(prefers-reduced-motion: no-preference)').matches) return;
+    compte = true;
+    const els = [...document.querySelectorAll('#cards .pt')]; const t0 = performance.now();
+    const pas = (t) => { const k = Math.min(1, (t - t0) / 900), e = 1 - Math.pow(1 - k, 3);
+      els.forEach((n) => { n.textContent = String(Math.round(+n.dataset.val * e)); });
+      if (k < 1) requestAnimationFrame(pas); };
+    requestAnimationFrame(pas);
+  }
   function render() {
     const rows = lignes().map((p) => Object.assign({}, p, score(p)));
     const tot = POOLERS.map((name) => {
@@ -234,12 +273,15 @@ window.POOL = {"roster":[{"pooler":"Karlos","cat":"F","nom":"Leon Draisaitl","fe
     const cards = $('cards'); cards.replaceChildren();
     tot.forEach((t, i) => {
       const c = el('div', null, 'card' + (i === 0 ? ' lead' : ''));
-      c.append(el('div', ['1er','2e','3e','4e'][i], 'rk'), el('div', t.name, 'nm'), el('div', String(t.total), 'pt'));
+      const rk = el('div', null, 'rk'); rk.append(el('span', ['1er','2e','3e','4e'][i]), el('span', ['🥇','🥈','🥉',''][i] || '', 'medal'));
+      const pt = el('div', String(t.total), 'pt'); pt.dataset.val = t.total;
+      c.append(rk, el('div', t.name, 'nm'), pt);
       const sub = el('div', null, 'sub');
       sub.append(i === 0 ? 'Meneur · ' : '−' + (tot[0].total - t.total) + ' du 1er · ');
       sub.append(el('span', '+' + (t.total - t.feuille) + ' depuis le 1er nov.', 'up'));
       c.append(sub); cards.append(c);
     });
+    compter();
 
     const max = Math.max(1, ...tot.map((t) => t.total));
     const st = $('stack'); st.replaceChildren();
@@ -267,9 +309,10 @@ window.POOL = {"roster":[{"pooler":"Karlos","cat":"F","nom":"Leon Draisaitl","fe
 
     const pos = {F:'Attaquant', D:'Défenseur', G:'Gardien'};
     const tb = $('top'); tb.replaceChildren();
-    rows.filter((r) => r.cat !== 'T').sort((a, b) => b.pts - a.pts).slice(0, 10).forEach((r) => {
+    rows.filter((r) => r.cat !== 'T').sort((a, b) => b.pts - a.pts).slice(0, 10).forEach((r, i) => {
       const tr = el('tr');
-      tr.append(nomCell(r, 'b'), el('td', r.pooler), el('td', pos[r.cat]), el('td', String(r.gp), 'n'), el('td', String(r.b ?? 0), 'n'), el('td', String(r.a ?? 0), 'n'), el('td', String(r.pts), 'n b'));
+      const nc = nomCell(r, 'b'); nc.prepend(el('span', String(i + 1), 'rang' + (i < 3 ? ' r' + (i + 1) : '')));
+      tr.append(nc, el('td', r.pooler), el('td', pos[r.cat]), el('td', String(r.gp), 'n'), el('td', String(r.b ?? 0), 'n'), el('td', String(r.a ?? 0), 'n'), el('td', String(r.pts), 'n b'));
       tb.append(tr);
     });
 
