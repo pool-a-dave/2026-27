@@ -101,6 +101,66 @@ def bases():
 
 snap["echanges"], snap["bases"] = bases()
 
+# Historique : total cumulatif de chaque pooler, jour par jour depuis le debut de la saison,
+# a partir des feuilles de match de chaque joueur et des resultats de chaque equipe.
+# Composantes cumulees : [buts, passes, victoires, def. prol., blanchissages, buts G, passes G, pts equipe]
+def historique():
+    html = open(os.path.join(ici, "index.html"), encoding="utf-8").read()
+    roster = json.loads(re.search(r"window\.POOL = (.*?);\s*/\*FIN_DONNEES", html, re.S).group(1))["roster"]
+    echanges = snap.get("echanges", [])
+    # periode de validite de chaque joueur dans chaque pooler : [debut, fin[
+    lignes = [dict(p, debut="0000", fin="9999") for p in roster]
+    for e in echanges:
+        for l in lignes:
+            if l["pooler"] == e["pooler"] and l["id"] == e["sort"]["id"] and l["fin"] == "9999":
+                l["fin"] = e["date"]
+        lignes.append({"pooler": e["pooler"], "cat": e["cat"], "id": e["entre"]["id"], "debut": e["date"], "fin": "9999"})
+    web = "https://api-web.nhle.com/v1/"
+    joueurs = sorted({l["id"] for l in lignes if l["cat"] != "T"})
+    with ThreadPoolExecutor(8) as ex:
+        logs = dict(zip(joueurs, ex.map(lambda i: get(web + "player/{}/game-log/{}/2".format(i, s)).get("gameLog", []), joueurs)))
+    tri = {t["id"]: t["triCode"] for t in get("https://api.nhle.com/stats/rest/en/team")["data"]}
+    equipes = sorted({tri[l["id"]] for l in lignes if l["cat"] == "T"})
+    with ThreadPoolExecutor(8) as ex:
+        cal = dict(zip(equipes, ex.map(lambda t: get(web + "club-schedule-season/{}/{}".format(t, s))["games"], equipes)))
+    jour = {}  # (pooler, date) -> composantes du jour
+    def ajoute(pooler, date, i, v):
+        jour.setdefault((pooler, date), [0] * 8)[i] += v
+    for l in lignes:
+        dans = lambda d: l["debut"] <= d < l["fin"]
+        if l["cat"] in ("F", "D"):
+            for g in logs[l["id"]]:
+                if dans(g["gameDate"]):
+                    ajoute(l["pooler"], g["gameDate"], 0, g.get("goals", 0)); ajoute(l["pooler"], g["gameDate"], 1, g.get("assists", 0))
+        elif l["cat"] == "G":
+            for g in logs[l["id"]]:
+                if dans(g["gameDate"]):
+                    d, p = g.get("decision"), l["pooler"]
+                    ajoute(p, g["gameDate"], 2, 1 if d == "W" else 0); ajoute(p, g["gameDate"], 3, 1 if d == "O" else 0)
+                    ajoute(p, g["gameDate"], 4, g.get("shutouts", 0)); ajoute(p, g["gameDate"], 5, g.get("goals", 0)); ajoute(p, g["gameDate"], 6, g.get("assists", 0))
+        else:
+            ab = tri[l["id"]]
+            for g in cal[ab]:
+                if g.get("gameType") != 2 or g.get("gameState") not in ("OFF", "FINAL") or not dans(g["gameDate"]):
+                    continue
+                moi, eux = (g["homeTeam"], g["awayTeam"]) if g["homeTeam"]["abbrev"] == ab else (g["awayTeam"], g["homeTeam"])
+                pts = 2 if moi["score"] > eux["score"] else (1 if g.get("gameOutcome", {}).get("lastPeriodType") in ("OT", "SO") else 0)
+                ajoute(l["pooler"], g["gameDate"], 7, pts)
+    dates = sorted({d for (_, d) in jour})
+    poolers = sorted({l["pooler"] for l in lignes})
+    serie = {p: [] for p in poolers}
+    for p in poolers:
+        cum = [0] * 8
+        for d in dates:
+            cum = [a + b for a, b in zip(cum, jour.get((p, d), [0] * 8))]
+            serie[p].append(cum)
+    return {"dates": dates, "poolers": serie}
+
+try:
+    snap["historique"] = historique()
+except Exception as e:
+    print("Historique non disponible:", e)
+
 try:
     snap["absences"] = absences()
 except Exception as e:

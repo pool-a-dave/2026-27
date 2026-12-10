@@ -90,6 +90,18 @@ select{padding:8px 10px;border:1px solid var(--line);border-radius:10px;backgrou
 h2 .ico{margin-right:6px}
 .rang{display:inline-flex;align-items:center;justify-content:center;min-width:1.6em;height:1.6em;border-radius:50%;background:var(--line);font-size:.75rem;font-weight:700;margin-right:8px;color:var(--fg)}
 .rang.r1{background:var(--or);color:#fff}.rang.r2{background:var(--argent);color:#fff}.rang.r3{background:var(--bronze);color:#fff}
+
+.course{position:relative;min-height:260px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 6px 6px;touch-action:pan-y}
+.course svg{display:block;width:100%;height:auto;overflow:visible}
+.course text{font:12px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;fill:var(--muted)}
+.course .fin{font-weight:700;font-size:12.5px}
+.course .grille{stroke:var(--line)}
+.course .ech{stroke:var(--muted);stroke-dasharray:3 4;opacity:.7}
+.ctip{position:absolute;top:8px;pointer-events:none;background:var(--panel);border:1px solid var(--line);box-shadow:0 4px 14px rgba(0,0,0,.12);border-radius:10px;padding:8px 10px;font-size:.8rem;white-space:nowrap;font-variant-numeric:tabular-nums}
+.ctip b{display:block;margin-bottom:2px}
+.ctip i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
+:root{--p0:#1f5fa8;--p1:#d9622b;--p2:#2e8b57;--p3:#8a4fc0}
+@media (prefers-color-scheme:dark){:root{--p0:#5a9be0;--p1:#f08a4b;--p2:#5cc48a;--p3:#b68ae6}}
 </style>
 </head>
 <body>
@@ -110,6 +122,12 @@ h2 .ico{margin-right:6px}
   <section>
     <h2><span class="ico" aria-hidden="true">🏆</span>Classement</h2>
     <div class="cards" id="cards"></div>
+  </section>
+
+  <section>
+    <h2><span class="ico" aria-hidden="true">📈</span>La course depuis le début</h2>
+    <p class="foot" style="margin:0 0 8px">Points cumulés de chaque pooler, jour après jour. Touche le graphique pour voir une date.</p>
+    <div class="course" id="course"></div>
   </section>
 
   <section>
@@ -251,6 +269,83 @@ window.POOL = {"roster":[{"pooler":"Karlos","cat":"F","nom":"Leon Draisaitl","fe
       if (k < 1) requestAnimationFrame(pas); };
     requestAnimationFrame(pas);
   }
+  let largeur = 0, minuterie = null;
+  const COUL = {Karlos:'var(--p0)', Max:'var(--p1)', Dave:'var(--p2)', Yo:'var(--p3)'};
+  let courseVue = false, courseIO = null;
+  function valeur(c) { return rules.but*c[0] + rules.passe*c[1] + rules.victoire*c[2] + rules.defProl*c[3] + rules.blanchissage*c[4] + rules.but*c[5] + rules.passe*c[6] + c[7]; }
+  function course() {
+    const box = $('course'); box.replaceChildren(); largeur = box.clientWidth;
+    if (courseIO) { courseIO.disconnect(); courseIO = null; }
+    const h = snap && snap.historique;
+    if (!h || !h.dates.length) { box.append(el('p', 'Historique pas encore disponible.', 'foot')); return; }
+    const NS = 'http://www.w3.org/2000/svg';
+    const mk = (t, a) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+    const W = Math.max(300, box.clientWidth - 12), H = Math.round(Math.min(340, Math.max(240, W * 0.62)));
+    const ml = 34, mr = 84, mt = 10, mb = 26;
+    const jours = h.dates.map((d) => new Date(d + 'T12:00:00'));
+    const series = Object.keys(h.poolers).map((p) => ({p, v: h.poolers[p].map(valeur)}));
+    const max = Math.max(10, ...series.map((x) => x.v[x.v.length - 1]));
+    const pasY = max > 600 ? 200 : max > 300 ? 100 : 50, top = Math.ceil(max / pasY) * pasY;
+    const t0 = jours[0].getTime(), t1 = jours[jours.length - 1].getTime();
+    const X = (t) => ml + (W - ml - mr) * (t1 === t0 ? 1 : (t - t0) / (t1 - t0));
+    const Y = (v) => mt + (H - mt - mb) * (1 - v / top);
+    const svg = mk('svg', {viewBox: '0 0 ' + W + ' ' + H, role: 'img', 'aria-label': 'Points cumulés de chaque pooler depuis le début de la saison'});
+    for (let v = 0; v <= top; v += pasY) {
+      svg.append(mk('line', {x1: ml, x2: W - mr, y1: Y(v), y2: Y(v), class: 'grille'}));
+      const t = mk('text', {x: ml - 6, y: Y(v) + 4, 'text-anchor': 'end'}); t.textContent = v; svg.append(t);
+    }
+    const debutMois = [];
+    for (let d = new Date(jours[0].getFullYear(), jours[0].getMonth() + 1, 1); d.getTime() <= t1; d.setMonth(d.getMonth() + 1)) debutMois.push(new Date(d));
+    debutMois.forEach((d) => { const t = mk('text', {x: X(d.getTime()), y: H - 6, 'text-anchor': 'middle'}); t.textContent = moisCourt[d.getMonth()]; svg.append(t); });
+    const dEch = [...new Set(((snap && snap.echanges) || []).map((e) => e.date))];
+    dEch.forEach((d) => { const x = X(new Date(d + 'T12:00:00').getTime()); if (x <= W - mr) { svg.append(mk('line', {x1: x, x2: x, y1: mt, y2: H - mb, class: 'ech'})); const t = mk('text', {x: x - 4, y: mt + 10, 'text-anchor': 'end'}); t.textContent = 'Échanges'; svg.append(t); } });
+    const anim = !courseVue && window.matchMedia('(prefers-reduced-motion: no-preference)').matches;
+    const chemins = [];
+    series.forEach((x) => {
+      const d = x.v.map((v, i) => (i ? 'L' : 'M') + X(jours[i].getTime()).toFixed(1) + ' ' + Y(v).toFixed(1)).join(' ');
+      const path = mk('path', {d, fill: 'none', 'stroke-width': 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round'});
+      path.style.stroke = COUL[x.p] || 'var(--fg)';
+      svg.append(path); chemins.push(path);
+    });
+    const fins = series.map((x) => ({p: x.p, v: x.v[x.v.length - 1], y: Y(x.v[x.v.length - 1])})).sort((a, b) => a.y - b.y);
+    for (let i = 1; i < fins.length; i++) if (fins[i].y - fins[i - 1].y < 14) fins[i].y = fins[i - 1].y + 14;
+    const etiquettes = [];
+    fins.forEach((f) => { const t = mk('text', {x: W - mr + 6, y: f.y + 4, class: 'fin'}); t.style.fill = COUL[f.p]; t.textContent = f.p + ' ' + f.v; svg.append(t); etiquettes.push(t); });
+    const curseur = mk('line', {y1: mt, y2: H - mb, stroke: 'var(--muted)', 'stroke-width': 1, opacity: 0});
+    svg.append(curseur);
+    const points = series.map((x) => { const c = mk('circle', {r: 4, opacity: 0}); c.style.fill = COUL[x.p]; svg.append(c); return c; });
+    box.append(svg);
+    const tip = el('div', null, 'ctip'); tip.hidden = true; box.append(tip);
+    const montre = (ev) => {
+      const r = svg.getBoundingClientRect(), x = (ev.clientX - r.left) * W / r.width;
+      const tt = t0 + (t1 - t0) * Math.min(1, Math.max(0, (x - ml) / (W - ml - mr)));
+      let i = 0; for (let k = 0; k < jours.length; k++) if (Math.abs(jours[k].getTime() - tt) < Math.abs(jours[i].getTime() - tt)) i = k;
+      const cx = X(jours[i].getTime());
+      curseur.setAttribute('x1', cx); curseur.setAttribute('x2', cx); curseur.setAttribute('opacity', .5);
+      series.forEach((s2, k) => { points[k].setAttribute('cx', cx); points[k].setAttribute('cy', Y(s2.v[i])); points[k].setAttribute('opacity', 1); });
+      tip.replaceChildren(el('b', jours[i].toLocaleDateString('fr-CA', {day: 'numeric', month: 'long'})));
+      series.map((s2) => ({p: s2.p, v: s2.v[i]})).sort((a, b) => b.v - a.v).forEach((o) => { const d = el('div'); const ic = el('i'); ic.style.background = COUL[o.p]; d.append(ic, o.p + ' : ' + o.v); tip.append(d); });
+      tip.hidden = false;
+      const px = cx * r.width / W, tw = tip.offsetWidth;
+      tip.style.left = Math.min(Math.max(4, px > r.width / 2 ? px - tw - 12 : px + 12), r.width - tw - 4) + 'px';
+    };
+    const cache = () => { tip.hidden = true; curseur.setAttribute('opacity', 0); points.forEach((c) => c.setAttribute('opacity', 0)); };
+    svg.addEventListener('pointermove', montre); svg.addEventListener('pointerdown', montre); svg.addEventListener('pointerleave', cache);
+    if (anim) {
+      chemins.forEach((p) => { const L = p.getTotalLength(); p.style.strokeDasharray = L; p.style.strokeDashoffset = L; });
+      etiquettes.forEach((t) => { t.style.opacity = 0; });
+      const lancer = () => {
+        courseVue = true;
+        chemins.forEach((p) => { p.style.transition = 'stroke-dashoffset 2.4s cubic-bezier(.4,0,.2,1)'; p.style.strokeDashoffset = 0; });
+        etiquettes.forEach((t) => { t.style.transition = 'opacity .6s ease 2.1s'; t.style.opacity = 1; });
+      };
+      if ('IntersectionObserver' in window) {
+        courseIO = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { courseIO.disconnect(); courseIO = null; requestAnimationFrame(() => requestAnimationFrame(lancer)); } }, {threshold: .3});
+        courseIO.observe(box);
+      } else lancer();
+    }
+  }
+
   function render() {
     const rows = lignes().map((p) => Object.assign({}, p, score(p)));
     const tot = POOLERS.map((name) => {
@@ -282,6 +377,7 @@ window.POOL = {"roster":[{"pooler":"Karlos","cat":"F","nom":"Leon Draisaitl","fe
       c.append(sub); cards.append(c);
     });
     compter();
+    course();
 
     const max = Math.max(1, ...tot.map((t) => t.total));
     const st = $('stack'); st.replaceChildren();
@@ -394,6 +490,7 @@ window.POOL = {"roster":[{"pooler":"Karlos","cat":"F","nom":"Leon Draisaitl","fe
   $('refresh').addEventListener('click', () => charger(true));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) charger(false); });
   charger(false);
+  window.addEventListener('resize', () => { clearTimeout(minuterie); minuterie = setTimeout(() => { const w = $('course').clientWidth; if (w !== largeur) { largeur = w; course(); } }, 200); });
   setInterval(() => { if (!document.hidden) charger(false); }, 10 * 60 * 1000);
   render();
 })();
