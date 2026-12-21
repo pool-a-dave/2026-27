@@ -209,10 +209,12 @@ window.POOL = {"roster":[{"pooler":"Karlos","cat":"F","nom":"Leon Draisaitl","fe
     const id = String(p.id);
     const vide = p.cat === 'G' ? [0,0,0,0,0,0,0] : [0,0,0];
     const cour = (p.cat === 'G' ? s.goalies[id] : s.skaters[id]) || vide;
-    const base = p.cle && s.bases ? s.bases[p.cle] : null;
-    if (p.jusqu) return base || cour;
-    if (p.depuis) return base ? cour.map((v, i) => v - (base[i] || 0)) : vide;
-    return cour;
+    const base = (date) => (s.bases && s.bases[id + '@' + date]) || null;
+    // Points comptés entre l'arrivée et le départ : un joueur arrivé par échange peut repartir.
+    const fin = p.jusqu ? base(p.jusqu) || cour : cour;
+    if (!p.depuis) return fin;
+    const debut = base(p.depuis);
+    return debut ? fin.map((v, i) => v - (debut[i] || 0)) : vide;
   }
   function lignes() {
     const out = roster.map((p) => Object.assign({}, p));
