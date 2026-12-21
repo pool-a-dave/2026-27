@@ -36,7 +36,6 @@ button,select,input{font:inherit;color:inherit}
 .nm{font-weight:600;font-size:1.1rem}
 .pt{font:400 2.6rem/1 Georgia,serif;font-variant-numeric:tabular-nums}
 .sub{font-size:.82rem;color:var(--muted);font-variant-numeric:tabular-nums}
-.up{color:var(--ok);font-weight:600}
 .legend{display:flex;flex-wrap:wrap;gap:14px;font-size:.82rem;color:var(--muted);margin-bottom:8px}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 .stack{display:flex;flex-direction:column;gap:10px}
@@ -56,7 +55,7 @@ th{font-size:.74rem;color:var(--muted);font-weight:600;white-space:normal;min-wi
 tr:last-child td{border-bottom:0}
 .n{text-align:right}.b{font-weight:700}
 .cat td{background:var(--bg);font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
-.dlt{color:var(--ok)}
+
 details{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 16px}
 summary{cursor:pointer;font-weight:600}
 .rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:12px}
@@ -139,7 +138,7 @@ h2 .ico{margin-right:6px}
   <section>
     <h2><span class="ico" aria-hidden="true">📋</span>Tableau des points</h2>
     <div class="tw"><table>
-      <thead><tr><th>Rang</th><th>Pooler</th><th class="n">Attaquants</th><th class="n">Défenseurs</th><th class="n">Gardiens</th><th class="n">Équipes</th><th class="n">Total</th><th class="n">Gain depuis le 1<sup>er</sup> nov.</th></tr></thead>
+      <thead><tr><th>Rang</th><th>Pooler</th><th class="n">Attaquants</th><th class="n">Défenseurs</th><th class="n">Gardiens</th><th class="n">Équipes</th><th class="n">Total</th></tr></thead>
       <tbody id="standings"></tbody>
     </table></div>
   </section>
@@ -156,7 +155,7 @@ h2 .ico{margin-right:6px}
     <h2><span class="ico" aria-hidden="true">👥</span>Alignements</h2>
     <div class="bar" style="margin:0 0 10px"><select id="who" aria-label="Pooler"></select></div>
     <div class="tw"><table>
-      <thead><tr><th>Joueur</th><th class="n">Matchs joués</th><th class="n">Buts</th><th class="n">Passes</th><th class="n">Victoires</th><th class="n">Défaites en prolongation</th><th class="n">Blanchissages</th><th class="n">Points</th><th class="n">Gain depuis le 1<sup>er</sup> nov.</th></tr></thead>
+      <thead><tr><th>Joueur</th><th class="n">Matchs joués</th><th class="n">Buts</th><th class="n">Passes</th><th class="n">Victoires</th><th class="n">Défaites en prolongation</th><th class="n">Blanchissages</th><th class="n">Points</th></tr></thead>
       <tbody id="roster"></tbody>
     </table></div>
   </section>
@@ -174,7 +173,7 @@ h2 .ico{margin-right:6px}
   <details>
     <summary>Règles de pointage (modifiables)</summary>
     <div class="rules" id="rules"></div>
-    <p class="foot">Équipes : leurs points au classement LNH. Les changements sont gardés sur ce téléphone seulement. « + depuis 1<sup>er</sup> nov. » compare aux points de la feuille papier du 1<sup>er</sup> novembre.</p>
+    <p class="foot">Équipes : leurs points au classement LNH. Les changements sont gardés sur ce téléphone seulement.</p>
     <button class="btn ghost" id="reset" type="button">Revenir aux règles par défaut</button>
   </details>
 
@@ -221,7 +220,7 @@ window.POOL = {"roster":[{"pooler":"Karlos","cat":"F","nom":"Leon Draisaitl","fe
     ((snap && snap.echanges) || []).forEach((e) => {
       const old = out.find((p) => p.pooler === e.pooler && p.id === e.sort.id && !p.jusqu);
       if (old) { old.jusqu = e.date; old.cle = e.sort.id + '@' + e.date; old.par = e.entre.nom; }
-      out.push({pooler: e.pooler, cat: e.cat, id: e.entre.id, nom: e.entre.nom, feuille: 0, depuis: e.date, cle: e.entre.id + '@' + e.date, pour: e.sort.nom});
+      out.push({pooler: e.pooler, cat: e.cat, id: e.entre.id, nom: e.entre.nom, depuis: e.date, cle: e.entre.id + '@' + e.date, pour: e.sort.nom});
     });
     return out;
   }
@@ -352,15 +351,16 @@ window.POOL = {"roster":[{"pooler":"Karlos","cat":"F","nom":"Leon Draisaitl","fe
     const rows = lignes().map((p) => Object.assign({}, p, score(p)));
     const tot = POOLERS.map((name) => {
       const mine = rows.filter((r) => r.pooler === name);
-      const o = {name, total:0, feuille:0};
+      const o = {name, total:0};
       CATS.forEach(([c]) => { o[c] = mine.filter((r) => r.cat === c).reduce((s, r) => s + r.pts, 0); o.total += o[c]; });
-      o.feuille = mine.reduce((s, r) => s + r.feuille, 0);
       return o;
     }).sort((a, b) => b.total - a.total);
 
     const lede = $('lede'); lede.replaceChildren();
     if (tot.length > 1) {
       lede.append(el('b', tot[0].name), ' mène avec ', el('b', String(tot[0].total)), ' points, ', el('b', String(tot[0].total - tot[1].total)), ' devant ', el('b', tot[1].name), '.');
+      const jours = snap && snap.historique && snap.historique.dates;
+      if (jours && jours.length) lede.append(' Matchs joués jusqu’au ', el('b', jourCourt(jours[jours.length - 1])), ' inclus.');
     }
     const stp = $('stamp'); stp.replaceChildren();
     stp.append(el('span', 'Dernière mise à jour des stats : ' + (snap ? heure(snap.fetched_at) + ' (' + age(snap.fetched_at) + ')' : '—')));
@@ -374,8 +374,7 @@ window.POOL = {"roster":[{"pooler":"Karlos","cat":"F","nom":"Leon Draisaitl","fe
       const pt = el('div', String(t.total), 'pt'); pt.dataset.val = t.total;
       c.append(rk, el('div', t.name, 'nm'), pt);
       const sub = el('div', null, 'sub');
-      sub.append(i === 0 ? 'Meneur · ' : '−' + (tot[0].total - t.total) + ' du 1er · ');
-      sub.append(el('span', '+' + (t.total - t.feuille) + ' depuis le 1er nov.', 'up'));
+      sub.append(i === 0 ? 'Meneur' : '−' + (tot[0].total - t.total) + ' du 1er');
       c.append(sub); cards.append(c);
     });
     compter();
@@ -401,7 +400,7 @@ window.POOL = {"roster":[{"pooler":"Karlos","cat":"F","nom":"Leon Draisaitl","fe
       const tr = el('tr');
       tr.append(el('td', String(i + 1)), el('td', t.name, 'b'));
       CATS.forEach(([c]) => tr.append(el('td', String(t[c]), 'n')));
-      tr.append(el('td', String(t.total), 'n b'), el('td', '+' + (t.total - t.feuille), 'n dlt'));
+      tr.append(el('td', String(t.total), 'n b'));
       sb.append(tr);
     });
 
@@ -418,25 +417,24 @@ window.POOL = {"roster":[{"pooler":"Karlos","cat":"F","nom":"Leon Draisaitl","fe
     const rb = $('roster'); rb.replaceChildren();
     CATS.forEach(([c, lab]) => {
       const list = rows.filter((r) => r.pooler === who && r.cat === c && !r.jusqu).sort((a, b) => b.pts - a.pts);
-      const h = el('tr', null, 'cat'); const td = el('td', lab); td.colSpan = 9; h.append(td); rb.append(h);
+      const h = el('tr', null, 'cat'); const td = el('td', lab); td.colSpan = 8; h.append(td); rb.append(h);
       list.forEach((r) => {
         const tr = el('tr');
         const sk = c === 'F' || c === 'D', tm = c === 'T';
-        const d = r.pts - r.feuille;
         tr.append(nomCell(r), el('td', String(r.gp), 'n'),
           el('td', tm ? '' : String(r.b ?? 0), 'n'), el('td', tm ? '' : String(r.a ?? 0), 'n'),
           el('td', sk ? '' : String(r.v), 'n'), el('td', sk ? '' : String(r.dp), 'n'), el('td', c === 'G' ? String(r.bl) : '', 'n'),
-          el('td', String(r.pts), 'n b'), el('td', (d >= 0 ? '+' : '') + d, 'n dlt'));
+          el('td', String(r.pts), 'n b'));
         rb.append(tr);
       });
     });
     const partis = rows.filter((r) => r.pooler === who && r.jusqu);
     if (partis.length) {
-      const h = el('tr', null, 'cat'); const td = el('td', 'Échangés (points gelés, comptés dans le total)'); td.colSpan = 9; h.append(td); rb.append(h);
+      const h = el('tr', null, 'cat'); const td = el('td', 'Échangés (points gelés, comptés dans le total)'); td.colSpan = 8; h.append(td); rb.append(h);
       partis.forEach((r) => {
-        const tr = el('tr', null, 'gele'); const d = r.pts - r.feuille;
+        const tr = el('tr', null, 'gele');
         tr.append(nomCell(r), el('td', String(r.gp), 'n'), el('td', String(r.b ?? 0), 'n'), el('td', String(r.a ?? 0), 'n'),
-          el('td', '', 'n'), el('td', '', 'n'), el('td', '', 'n'), el('td', String(r.pts), 'n b'), el('td', (d >= 0 ? '+' : '') + d, 'n dlt'));
+          el('td', '', 'n'), el('td', '', 'n'), el('td', '', 'n'), el('td', String(r.pts), 'n b'));
         rb.append(tr);
       });
     }
