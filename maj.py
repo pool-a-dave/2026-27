@@ -3,10 +3,9 @@
 import datetime, json, os, re, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-API = ("https://api.nhle.com/stats/rest/en/{}/summary?start={}&limit=100"
-       "&sort=%5B%7B%22property%22:%22playerId%22,%22direction%22:%22ASC%22%7D%5D"
-       "&cayenneExp=seasonId={}%20and%20gameTypeId=2")
-API_EQ = "https://api.nhle.com/stats/rest/en/team/summary?limit=100&cayenneExp=seasonId={}%20and%20gameTypeId=2"
+# Source : api-web.nhle.com. L'ancienne (api.nhle.com/stats/rest) refuse les requetes par saison
+# depuis le 17 decembre 2026 (erreur 400 "Unsupported request (SEASON)").
+WEB = "https://api-web.nhle.com/v1/"
 
 def saison():
     d = datetime.date.today()
@@ -18,26 +17,50 @@ def get(url):
     with urllib.request.urlopen(req, timeout=60) as r:
         return json.loads(r.read().decode("utf-8"))
 
-def tous(kind, s):
-    out, start = [], 0
-    while True:
-        rep = get(API.format(kind, start, s))
-        out += rep["data"]
-        start += len(rep["data"])
-        if not rep["data"] or start >= rep.get("total", 0):
-            return out
+def en_parallele(f, xs):
+    xs = list(xs)
+    with ThreadPoolExecutor(8) as ex:
+        return dict(zip(xs, ex.map(f, xs)))
+
+# Les 32 equipes {sigle: id} : le calendrier d'une equipe contient toutes les autres.
+def equipes_lnh(s):
+    return {g[c]["abbrev"]: g[c]["id"] for g in get(WEB + "club-schedule-season/MTL/" + s)["games"]
+            if g.get("gameType") == 2 for c in ("homeTeam", "awayTeam")}
+
+# Stats de saison par joueur : somme de ses stats avec chaque equipe (un joueur echange dans la LNH en a deux).
+JOUEUR = ("gamesPlayed", "goals", "assists")
+GARDIEN = ("gamesPlayed", "wins", "losses", "overtimeLosses", "shutouts", "goals", "assists")
+def additionne(clubs, genre, champs):
+    out = {}
+    for club in clubs:
+        for p in club[genre]:
+            avant = out.get(str(p["playerId"]), [0] * len(champs))
+            out[str(p["playerId"])] = [a + (p.get(c) or 0) for a, c in zip(avant, champs)]
+    return out
+
+# Stats d'un joueur jusqu'a une date incluse, a partir de son journal de matchs.
+def jusqua(journal, cat, fin):
+    g = [m for m in journal if m["gameDate"] <= fin]
+    somme = lambda c: sum(m.get(c) or 0 for m in g)
+    if cat != "G":
+        return [len(g), somme("goals"), somme("assists")]
+    dec = [m.get("decision") for m in g]
+    return [len(g), dec.count("W"), dec.count("L"), dec.count("O"), somme("shutouts"), somme("goals"), somme("assists")]
 
 s = saison()
-sk, go, te = tous("skater", s), tous("goalie", s), get(API_EQ.format(s))["data"]
-if not sk or not te:
-    raise SystemExit("Reponse LNH vide, stats.json garde tel quel")
+IDS = equipes_lnh(s)
+clubs = en_parallele(lambda t: get(WEB + "club-stats/{}/{}/2".format(t, s)), IDS).values()
+sk, go = additionne(clubs, "skaters", JOUEUR), additionne(clubs, "goalies", GARDIEN)
+te = {str(IDS[t["teamAbbrev"]["default"]]): [t["gamesPlayed"], t["wins"], t["losses"], t["otLosses"] or 0, t["points"]]
+      for t in get(WEB + "standings/now")["standings"]}
+if not sk or not go or len(te) != len(IDS):
+    raise SystemExit("Reponse LNH incomplete, stats.json garde tel quel")
 snap = {
     "fetched_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
     "season": s,
-    "skaters": {str(p["playerId"]): [p["gamesPlayed"], p["goals"], p["assists"]] for p in sk},
-    "goalies": {str(p["playerId"]): [p["gamesPlayed"], p["wins"], p["losses"], p["otLosses"] or 0,
-                                      p["shutouts"], p["goals"], p["assists"]] for p in go},
-    "teams": {str(t["teamId"]): [t["gamesPlayed"], t["wins"], t["losses"], t["otLosses"] or 0, t["points"]] for t in te},
+    "skaters": sk,
+    "goalies": go,
+    "teams": te,
 }
 ici = os.path.dirname(os.path.abspath(__file__))
 
@@ -81,20 +104,10 @@ def bases():
     cache = json.load(open(chemin_b, encoding="utf-8")) if os.path.exists(chemin_b) else {}
     for e in echanges:
         veille = (datetime.date.fromisoformat(e["date"]) - datetime.timedelta(days=1)).isoformat()
-        genre = "goalie" if e["cat"] == "G" else "skater"
         for pid in (e["sort"]["id"], e["entre"]["id"]):
             cle = "{}@{}".format(pid, e["date"])
-            if cle in cache:
-                continue
-            url = ("https://api.nhle.com/stats/rest/en/{}/summary?limit=5&cayenneExp=seasonId={}%20and%20gameTypeId=2"
-                   "%20and%20gameDate%3C%3D%22{}%22%20and%20playerId={}").format(genre, s, veille, pid)
-            d = get(url)["data"]
-            if genre == "skater":
-                cache[cle] = [d[0]["gamesPlayed"], d[0]["goals"], d[0]["assists"]] if d else [0, 0, 0]
-            else:
-                p = d[0] if d else {}
-                cache[cle] = [p.get("gamesPlayed", 0), p.get("wins", 0), p.get("losses", 0), p.get("otLosses") or 0,
-                              p.get("shutouts", 0), p.get("goals", 0), p.get("assists", 0)]
+            if cle not in cache:
+                cache[cle] = jusqua(get(WEB + "player/{}/game-log/{}/2".format(pid, s)).get("gameLog", []), e["cat"], veille)
     with open(chemin_b, "w", encoding="utf-8") as f:
         json.dump(cache, f, indent=1, sort_keys=True)
     return echanges, cache
@@ -119,7 +132,7 @@ def historique():
     joueurs = sorted({l["id"] for l in lignes if l["cat"] != "T"})
     with ThreadPoolExecutor(8) as ex:
         logs = dict(zip(joueurs, ex.map(lambda i: get(web + "player/{}/game-log/{}/2".format(i, s)).get("gameLog", []), joueurs)))
-    tri = {t["id"]: t["triCode"] for t in get("https://api.nhle.com/stats/rest/en/team")["data"]}
+    tri = {i: t for t, i in IDS.items()}
     equipes = sorted({tri[l["id"]] for l in lignes if l["cat"] == "T"})
     with ThreadPoolExecutor(8) as ex:
         cal = dict(zip(equipes, ex.map(lambda t: get(web + "club-schedule-season/{}/{}".format(t, s))["games"], equipes)))
